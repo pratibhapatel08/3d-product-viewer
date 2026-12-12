@@ -133,68 +133,89 @@ export default function Viewer({ file, backgroundColor, wireframe, materialColor
     };
   }, [hdriFile]);
 
-  useEffect(() => {
-    if (!file || !sceneRef.current) return undefined;
+  
+useEffect(() => {
+  if (!file || !sceneRef.current) return undefined;
 
-    let cancelled = false;
-    const loader = new GLTFLoader();
-    const objectUrl = URL.createObjectURL(file);
-    setViewerError("");
+  let cancelled = false;
+  const loader = new GLTFLoader();
+  setViewerError("");
 
-    loader.load(
-      objectUrl,
-      (gltf) => {
-        if (cancelled) {
-          disposeObject(gltf.scene);
-          return;
-        }
+  file.arrayBuffer()
+    .then((arrayBuffer) => {
+      if (cancelled) return;
 
-        if (modelRef.current) {
-          sceneRef.current.remove(modelRef.current);
-          disposeObject(modelRef.current);
-        }
-
-        const model = gltf.scene;
-        const bounds = new THREE.Box3().setFromObject(model);
-        const center = bounds.getCenter(new THREE.Vector3());
-        const size = bounds.getSize(new THREE.Vector3());
-        model.position.sub(center);
-
-        const largestSide = Math.max(size.x, size.y, size.z);
-        if (largestSide > 0) model.scale.multiplyScalar(3 / largestSide);
-
-        model.traverse((child) => {
-          if (child.isMesh) {
-            child.castShadow = true;
-            child.receiveShadow = true;
-            const mats = Array.isArray(child.material) ? child.material : [child.material];
-            mats.forEach((material) => {
-              material.wireframe = wireframe;
-
-              if (material.color) {
-                material.color.set(materialColor);
-              }
-
-              material.needsUpdate = true;
-            });
+      loader.parse(
+        arrayBuffer,
+        "",
+        (gltf) => {
+          if (cancelled) {
+            disposeObject(gltf.scene);
+            return;
           }
-        });
 
-        sceneRef.current.add(model);
-        modelRef.current = model;
-      },
-      undefined,
-      (error) => {
-        console.error("3D model loading failed:", error);
-        if (!cancelled) setViewerError("Could not load this model. Please try a valid .glb file.");
+          if (modelRef.current) {
+            sceneRef.current.remove(modelRef.current);
+            disposeObject(modelRef.current);
+          }
+
+          const model = gltf.scene;
+          const bounds = new THREE.Box3().setFromObject(model);
+          const center = bounds.getCenter(new THREE.Vector3());
+          const size = bounds.getSize(new THREE.Vector3());
+
+          model.position.sub(center);
+
+          const largestSide = Math.max(size.x, size.y, size.z);
+          if (largestSide > 0) {
+            model.scale.multiplyScalar(3 / largestSide);
+          }
+
+          model.traverse((child) => {
+            if (child.isMesh) {
+              child.castShadow = true;
+              child.receiveShadow = true;
+
+              const mats = Array.isArray(child.material)
+                ? child.material
+                : [child.material];
+
+              mats.forEach((material) => {
+                material.wireframe = wireframe;
+
+                if (material.color) {
+                  material.color.set(materialColor);
+                }
+
+                material.needsUpdate = true;
+              });
+            }
+          });
+
+          sceneRef.current.add(model);
+          modelRef.current = model;
+        },
+        (error) => {
+          console.error("3D model parsing failed:", error);
+
+          if (!cancelled) {
+            setViewerError("Could not load this model. Please try a valid .glb file.");
+          }
+        }
+      );
+    })
+    .catch((error) => {
+      console.error("File reading failed:", error);
+
+      if (!cancelled) {
+        setViewerError("Could not read the selected 3D model.");
       }
-    );
+    });
 
-    return () => {
-      cancelled = true;
-      URL.revokeObjectURL(objectUrl);
-    };
-  }, [file, materialColor, wireframe]);
+  return () => {
+    cancelled = true;
+  };
+}, [file, materialColor, wireframe]);
 
   useEffect(() => {
     if (!modelRef.current) return;
